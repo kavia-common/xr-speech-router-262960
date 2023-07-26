@@ -472,6 +472,12 @@ bool xrsr_ws_connect_new(xrsr_state_ws_t *ws) {
       XLOGD_ERROR("src <%s> conn new", xrsr_src_str(ws->audio_src));
       return(false);
    }
+
+   if (!nopoll_conn_set_sock_block (nopoll_conn_socket(ws->obj_conn), nopoll_false)) {
+      XLOGD_ERROR("failed to configure connection as non-blocking");
+      return(false);
+   }
+
    nopoll_conn_set_on_close(ws->obj_conn, xrsr_ws_on_close, ws);
    return(true);
 }
