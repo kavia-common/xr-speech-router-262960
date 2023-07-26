@@ -645,7 +645,11 @@ void xrsr_http_handle_fds(xrsr_state_http_t *http, int size, fd_set *readfds, fd
         if(status) {
             if(CURLMSG_DONE == status->msg) {
                 xrsr_state_http_t *temp;
-                XLOGD_INFO("Transfer finished with result %d <%s>", status->data.result, curl_easy_strerror(status->data.result));
+                if(status->data.result != CURLE_OK) {
+                    XLOGD_TELEMETRY("Transfer finished with result %d <%s>", status->data.result, curl_easy_strerror(status->data.result));
+                } else {
+                    XLOGD_INFO("Transfer finished successfully");
+                }
                 if(CURLE_OK == curl_easy_getinfo(status->easy_handle, CURLINFO_PRIVATE, &temp)) {
                     char *primary_ip = NULL;
 
