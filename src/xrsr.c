@@ -903,6 +903,7 @@ bool xrsr_route(const xrsr_route_t routes[]) {
    msg.header.type = XRSR_QUEUE_MSG_TYPE_ROUTE_UPDATE;
    msg.semaphore   = &semaphore;
    msg.routes      = routes;
+   msg.host_name   = NULL;
 
    xrsr_queue_msg_push(xrsr_msgq_fd_get(), (const char *)&msg, sizeof(msg));
    sem_wait(&semaphore);
@@ -3001,8 +3002,8 @@ bool xrsr_speech_stream_begin(const uuid_t uuid, xrsr_src_t src, uint32_t dst_in
                   close(dsts[index].pipe);
                   dsts[index].pipe = -1;
                }
-               close(fd);
             }
+            close(fd);
          }
       }
 

@@ -123,11 +123,12 @@ bool xrsr_ws_init(xrsr_state_ws_t *ws, xrsr_ws_params_t *params) {
    ws->audio_pipe_fd_read = -1;
    xrsr_ws_reset(ws);
 
-   xrsr_ws_host_name_set(ws, params->host_name);
+   if(params->host_name != NULL) {
+      xrsr_ws_host_name_set(ws, params->host_name);
+      XLOGD_INFO("host name <%s>", params->host_name);
+   }
 
    xrsr_ws_sm_init(ws);
-
-   XLOGD_INFO("host name <%s>", params->host_name ? params->host_name : "");
 
    return(true);
 }
