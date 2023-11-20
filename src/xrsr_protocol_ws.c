@@ -63,7 +63,7 @@ static bool        xrsr_ws_ocsp_response_check(SSL *ssl, OCSP_RESPONSE *ocsp_res
 static int g_xrsr_ws_ex_data_index;
 
 // This function kicks off the session
-void xrsr_protocol_handler_ws(xrsr_src_t src, bool retry, bool user_initiated, xraudio_input_format_t xraudio_format, xraudio_keyword_detector_result_t *detector_result, const char* transcription_in, const char *audio_file_in, bool low_latency, bool low_cpu_util) {
+void xrsr_protocol_handler_ws(xrsr_src_t src, bool retry, bool user_initiated, xraudio_input_format_t xraudio_format, xraudio_keyword_detector_result_t *detector_result, const char* transcription_in, const char *audio_file_in, const uuid_t *uuid, bool low_latency, bool low_cpu_util) {
    xrsr_queue_msg_session_begin_t msg;
    msg.header.type     = XRSR_QUEUE_MSG_TYPE_SESSION_BEGIN;
    msg.src             = src;
@@ -93,6 +93,12 @@ void xrsr_protocol_handler_ws(xrsr_src_t src, bool retry, bool user_initiated, x
       msg.audio_file_in[sizeof(msg.audio_file_in)-1] = '\0';
    } else {
       msg.audio_file_in[0] = '\0';
+   }
+
+   if(uuid != NULL) {
+      uuid_copy(msg.uuid, *uuid);
+   } else {
+      uuid_clear(msg.uuid);
    }
 
    xrsr_queue_msg_push(xrsr_msgq_fd_get(), (const char *)&msg, sizeof(msg));

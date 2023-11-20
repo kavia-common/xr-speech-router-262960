@@ -56,7 +56,7 @@ static bool xrsr_xraudio_object_is_valid(xrsr_xraudio_obj_t *obj);
 #ifdef XRAUDIO_RESOURCE_MGMT
 static void xrsr_xraudio_resource_notification(xraudio_resource_event_t event, void *param);
 #endif
-static void xrsr_xraudio_keyword_callback(xraudio_devices_input_t source, keyword_callback_event_t event, void *param, xraudio_keyword_detector_result_t *detector_result, xraudio_input_format_t format);
+static void xrsr_xraudio_keyword_callback(xraudio_devices_input_t source, const uuid_t *uuid, keyword_callback_event_t event, void *param, xraudio_keyword_detector_result_t *detector_result, xraudio_input_format_t format);
 static void xrsr_xraudio_stream_event(xraudio_devices_input_t source, audio_in_callback_event_t event, void *event_param, void *user_param);
 static void xrsr_xraudio_keyword_detect_start(xrsr_xraudio_obj_t *obj);
 static void xrsr_xraudio_keyword_detect_stop(xrsr_xraudio_obj_t *obj);
@@ -179,7 +179,7 @@ void xrsr_xraudio_resource_notification(xraudio_resource_event_t event, void *pa
 }
 #endif
 
-void xrsr_xraudio_keyword_callback(xraudio_devices_input_t source, keyword_callback_event_t event, void *param, xraudio_keyword_detector_result_t *detector_result, xraudio_input_format_t format) {
+void xrsr_xraudio_keyword_callback(xraudio_devices_input_t source, const uuid_t *uuid, keyword_callback_event_t event, void *param, xraudio_keyword_detector_result_t *detector_result, xraudio_input_format_t format) {
    xrsr_queue_msg_keyword_detected_t msg;
    xrsr_xraudio_obj_t *obj = (xrsr_xraudio_obj_t *)param;
    if(!xrsr_xraudio_object_is_valid(obj)) {
@@ -190,7 +190,12 @@ void xrsr_xraudio_keyword_callback(xraudio_devices_input_t source, keyword_callb
       XLOGD_INFO("ignore keyword detect event");
       return;
    }
-   
+   if(uuid != NULL) {
+      uuid_copy(msg.uuid, *uuid);
+   } else {
+      uuid_clear(msg.uuid);
+   }
+
    if(event == KEYWORD_CALLBACK_EVENT_DETECTED) {
       msg.header.type    = XRSR_QUEUE_MSG_TYPE_KEYWORD_DETECTED;
       msg.source         = source;
@@ -443,7 +448,7 @@ void xrsr_xraudio_keyword_detect_start(xrsr_xraudio_obj_t *obj) {
       obj->session_rejected = false;
    }
 
-   result = xraudio_detect_keyword(obj->xraudio_obj, (keyword_callback_t) xrsr_xraudio_keyword_callback, obj);
+   result = xraudio_detect_keyword(obj->xraudio_obj, xrsr_xraudio_keyword_callback, obj);
    if(result != XRAUDIO_RESULT_OK) {
       XLOGD_ERROR("xraudio keyword detect <%s>", xraudio_result_str(result));
    } else {
@@ -518,7 +523,7 @@ void xrsr_xraudio_keyword_detected(xrsr_xraudio_object_t object, xrsr_queue_msg_
    XLOGD_INFO("Keyword detected for source <%s>", xrsr_src_str(src));
 
    // Call the appropriate handler based on the source
-   xrsr_session_begin(src, user_initiated, msg->xraudio_format, detector_result, NULL, NULL, false, false);
+   xrsr_session_begin(src, user_initiated, msg->xraudio_format, detector_result, NULL, NULL, uuid_is_null(msg->uuid) ? NULL : &msg->uuid, false, false);
 }
 
 void xrsr_xraudio_keyword_detect_error(xrsr_xraudio_object_t object, xraudio_devices_input_t source) {
@@ -769,7 +774,7 @@ void xrsr_xraudio_stream_event(xraudio_devices_input_t source, audio_in_callback
    xrsr_queue_msg_push(xrsr_msgq_fd_get(), (const char *)&msg, sizeof(msg));
 }
 
-bool xrsr_xraudio_session_request(xrsr_xraudio_object_t object, xrsr_src_t src, xraudio_input_format_t xraudio_format, const char* transcription_in, const char *audio_file_in, bool low_latency, bool low_cpu_util) {
+bool xrsr_xraudio_session_request(xrsr_xraudio_object_t object, xrsr_src_t src, xraudio_input_format_t xraudio_format, const char* transcription_in, const char *audio_file_in, const uuid_t *uuid, bool low_latency, bool low_cpu_util) {
    xrsr_xraudio_obj_t *obj = (xrsr_xraudio_obj_t *)object;
 
    if(!xrsr_xraudio_object_is_valid(obj)) {
@@ -792,7 +797,7 @@ bool xrsr_xraudio_session_request(xrsr_xraudio_object_t object, xrsr_src_t src, 
       }
    }
 
-   xrsr_session_begin(src, true, xraudio_format, NULL, transcription_in, audio_file_in, low_latency, low_cpu_util);
+   xrsr_session_begin(src, true, xraudio_format, NULL, transcription_in, audio_file_in, uuid, low_latency, low_cpu_util);
 
    return(true);
 }

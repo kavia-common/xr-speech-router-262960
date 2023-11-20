@@ -1434,7 +1434,7 @@ void xrsr_msg_route_update(const xrsr_thread_params_t *params, xrsr_thread_state
    }
 }
 
-bool xrsr_session_request(xrsr_src_t src, xrsr_audio_format_t format, const char* transcription_in, const char *audio_file_in, bool low_latency, bool low_cpu_util) {
+bool xrsr_session_request(xrsr_src_t src, xrsr_audio_format_t format, const char* transcription_in, const char *audio_file_in, const uuid_t *uuid, bool low_latency, bool low_cpu_util) {
    if(transcription_in == NULL && audio_file_in == NULL && src != XRSR_SRC_MICROPHONE && src != XRSR_SRC_MICROPHONE_TAP) {
       XLOGD_INFO("unsupported source <%s>", xrsr_src_str(src));
       return(false);
@@ -1446,7 +1446,7 @@ bool xrsr_session_request(xrsr_src_t src, xrsr_audio_format_t format, const char
    xraudio_format.sample_size = (format == XRSR_AUDIO_FORMAT_PCM_RAW || format == XRSR_AUDIO_FORMAT_PCM_32_BIT || format == XRSR_AUDIO_FORMAT_PCM_32_BIT_MULTI) ? XRAUDIO_INPUT_MAX_SAMPLE_SIZE : XRAUDIO_INPUT_DEFAULT_SAMPLE_SIZE;
    xraudio_format.channel_qty = (format == XRSR_AUDIO_FORMAT_PCM_RAW || format == XRSR_AUDIO_FORMAT_PCM_32_BIT_MULTI) ? XRAUDIO_INPUT_MAX_CHANNEL_QTY : XRAUDIO_INPUT_DEFAULT_CHANNEL_QTY;
 
-   return(xrsr_xraudio_session_request(g_xrsr.xrsr_xraudio_object, src, xraudio_format, transcription_in, audio_file_in, low_latency, low_cpu_util));
+   return(xrsr_xraudio_session_request(g_xrsr.xrsr_xraudio_object, src, xraudio_format, transcription_in, audio_file_in, uuid, low_latency, low_cpu_util));
 }
 
 bool xrsr_session_keyword_info_set(xrsr_src_t src, uint32_t keyword_begin, uint32_t keyword_duration) {
@@ -1901,7 +1901,11 @@ void xrsr_msg_session_begin(const xrsr_thread_params_t *params, xrsr_thread_stat
             xrsr_session_config_out_t *session_config = &http->session_config_out;
             memset(&http->session_config_out, 0, sizeof(http->session_config_out));
 
-            uuid_generate(http->uuid);
+            if(uuid_is_null(begin->uuid)) {
+               uuid_generate(http->uuid);
+            } else {
+               uuid_copy(http->uuid, begin->uuid);
+            }
             char uuid_str[37] = {'\0'};
             uuid_unparse_lower(http->uuid, uuid_str);
 
@@ -1963,7 +1967,11 @@ void xrsr_msg_session_begin(const xrsr_thread_params_t *params, xrsr_thread_stat
                xrsr_session_config_out_t *session_config = &ws->session_config_out;
 
                if(!begin->retry) { // Only generate new uuid if it's not a retry attempt
-                  uuid_generate(ws->uuid);
+                  if(uuid_is_null(begin->uuid)) {
+                     uuid_generate(ws->uuid);
+                  } else {
+                     uuid_copy(ws->uuid, begin->uuid);
+                  }
                   ws->stream_time_min_rxd = false;
                }
                char uuid_str[37] = {'\0'};
@@ -2022,7 +2030,12 @@ void xrsr_msg_session_begin(const xrsr_thread_params_t *params, xrsr_thread_stat
             xrsr_state_sdt_t *sdt = &dst->conn_state.sdt;
             if(xrsr_sdt_is_disconnected(sdt)){
                xrsr_session_config_out_t *session_config = &sdt->session_config_out;
-               uuid_generate(sdt->uuid);
+
+               if(uuid_is_null(begin->uuid)) {
+                  uuid_generate(sdt->uuid);
+               } else {
+                  uuid_copy(sdt->uuid, begin->uuid);
+               }
                sdt->stream_time_min_rxd = false;
                
                char uuid_str[37] = {'\0'};
@@ -2718,7 +2731,7 @@ void xrsr_send_stream_data(xrsr_src_t src, uint8_t *buffer, uint32_t size)
    }
 }
 
-void xrsr_session_begin(xrsr_src_t src, bool user_initiated, xraudio_input_format_t xraudio_format, xraudio_keyword_detector_result_t *detector_result, const char *transcription_in, const char *audio_file_in, bool low_latency, bool low_cpu_util) {
+void xrsr_session_begin(xrsr_src_t src, bool user_initiated, xraudio_input_format_t xraudio_format, xraudio_keyword_detector_result_t *detector_result, const char *transcription_in, const char *audio_file_in, const uuid_t *uuid, bool low_latency, bool low_cpu_util) {
    if((uint32_t)src >= (uint32_t)XRSR_SRC_INVALID) {
       XLOGD_ERROR("invalid source <%s>", xrsr_src_str(src));
       return;
@@ -2732,7 +2745,7 @@ void xrsr_session_begin(xrsr_src_t src, bool user_initiated, xraudio_input_forma
          XLOGD_ERROR("no handler for source <%s> dst index <%u>", xrsr_src_str(src), dst_index);
          return;
       }
-      (*dst->handler)(src, false, user_initiated, xraudio_format, detector_result, transcription_in, audio_file_in, low_latency, low_cpu_util);
+      (*dst->handler)(src, false, user_initiated, xraudio_format, detector_result, transcription_in, audio_file_in, uuid, low_latency, low_cpu_util);
    }
 }
 

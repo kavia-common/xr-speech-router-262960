@@ -621,7 +621,7 @@ bool xrsr_route(const xrsr_route_t routes[]);
 /// @param[in] format Audio output format for the session
 /// @param[in] transcription_in transcription input for a text-only session (no audio data streamed)
 /// @return The function returns true if successful or false otherwise.
-bool xrsr_session_request(xrsr_src_t src, xrsr_audio_format_t format, const char *transcription_in, const char *audio_file_in, bool low_latency, bool low_cpu_util);
+bool xrsr_session_request(xrsr_src_t src, xrsr_audio_format_t format, const char *transcription_in, const char *audio_file_in, const uuid_t *uuid, bool low_latency, bool low_cpu_util);
 
 /// @brief Sets keyword info for a speech router session
 /// @details Provides the keyword begin point and duration.
