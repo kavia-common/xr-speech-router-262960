@@ -53,7 +53,7 @@ static noPollPtr   xrsr_ws_ssl_ctx_creator(noPollCtx * ctx, noPollConn * conn, n
 static nopoll_bool xrsr_ws_ssl_post_check_cb(noPollCtx *ctx, noPollConn *conn, noPollPtr SSL_CTX, noPollPtr SSL, noPollPtr user_data);
 static int         xrsr_ws_ssl_ctx_certificate_cb(int preverify_ok, X509_STORE_CTX *ctx);
 static bool        xrsr_ws_ssl_cert_set(SSL_CTX *ssl_ctx, X509 *x509_cert, EVP_PKEY *pkey, STACK_OF(X509) *additional_certs);
-static bool        xrsr_ws_ocsp_verify(SSL *ssl, bool allow_expired, bool allow_revoked);
+static bool        xrsr_ws_ocsp_verify(SSL *ssl, bool allow_expired, bool allow_revoked, bool query_ca_server);
 static bool        xrsr_ws_ocsp_server_query(SSL *ssl, OCSP_RESPONSE **ocsp_response);
 static bool        xrsr_ws_ocsp_request_prepare(SSL *ssl, OCSP_REQUEST **ocsp_request, char **ocsp_url);
 static bool        xrsr_ws_ocsp_response_check(SSL *ssl, OCSP_RESPONSE *ocsp_response, bool allow_expired, bool allow_revoked);
@@ -1593,7 +1593,7 @@ noPollPtr xrsr_ws_ssl_ctx_creator(noPollCtx * ctx, noPollConn * conn, noPollConn
       return(NULL);
    }
 
-   if(ws->session_config_in.ws.ocsp_verify) { // inform the server to attach OSCP confirmation in the response
+   if(ws->session_config_in.ws.ocsp_verify_stapling) { // inform the server to attach OSCP confirmation in the response
       #if (OPENSSL_VERSION_NUMBER >= 0x1010107fL)
       long rc = SSL_CTX_set_tlsext_status_type(ssl_ctx, TLSEXT_STATUSTYPE_ocsp);
       #else
@@ -1739,9 +1739,9 @@ nopoll_bool xrsr_ws_ssl_post_check_cb(noPollCtx *ctx, noPollConn *conn, noPollPt
 
    X509_free(cert_server);
 
-   if(ws->session_config_in.ws.ocsp_verify && !local_host) {
+   if(ws->session_config_in.ws.ocsp_verify_stapling && !local_host) {
       XLOGD_INFO("OCSP verification");
-      if(!xrsr_ws_ocsp_verify(conn->ssl, ws->session_config_in.ws.ocsp_expired_allow, ws->session_config_in.ws.cert_revoked_allow)) {
+      if(!xrsr_ws_ocsp_verify(conn->ssl, ws->session_config_in.ws.ocsp_expired_allow, ws->session_config_in.ws.cert_revoked_allow, ws->session_config_in.ws.ocsp_verify_ca)) {
          XLOGD_ERROR("OCSP verification failed");
          return(nopoll_false);
       }
@@ -1750,7 +1750,7 @@ nopoll_bool xrsr_ws_ssl_post_check_cb(noPollCtx *ctx, noPollConn *conn, noPollPt
    return(nopoll_true);
 }
 
-bool xrsr_ws_ocsp_verify(SSL *ssl, bool allow_expired, bool allow_revoked) {
+bool xrsr_ws_ocsp_verify(SSL *ssl, bool allow_expired, bool allow_revoked, bool query_ca_server) {
    unsigned char *response_data;
    OCSP_RESPONSE *ocsp_response = NULL;
    bool stapled_response_valid = false;
@@ -1772,6 +1772,10 @@ bool xrsr_ws_ocsp_verify(SSL *ssl, bool allow_expired, bool allow_revoked) {
    if(!stapled_response_valid) {
       XLOGD_TELEMETRY("stapled response not valid"); // Track this in telemetry to ensure the server's are stapling the responses.
 
+      if(!query_ca_server) {
+         XLOGD_TELEMETRY("OCSP server query disabled (soft fail)");
+         return(true);
+      }
       if(!xrsr_ws_ocsp_server_query(ssl, &ocsp_response)) {
          XLOGD_TELEMETRY("server response not received");
          return(false);

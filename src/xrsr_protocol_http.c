@@ -435,7 +435,7 @@ bool xrsr_http_connect(xrsr_state_http_t *http, xrsr_url_parts_t *url_parts, xrs
         // verify the peer's SSL certificate (default is what we want)
         // CURL_EASY_SETOPT(http->easy_handle, CURLOPT_SSL_VERIFYPEER, 1L);
 
-        if(config_in->ocsp_verify) { // inform the server to attach OSCP confirmation in the response
+        if(config_in->ocsp_verify_stapling) { // inform the server to attach OSCP confirmation in the response
            // verify the status of the server cert using the "Certificate Status Request" TLS extension (aka. OCSP stapling).
            CURL_EASY_SETOPT(http->easy_handle, CURLOPT_SSL_VERIFYSTATUS, 1L);
         }
@@ -450,7 +450,7 @@ bool xrsr_http_connect(xrsr_state_http_t *http, xrsr_url_parts_t *url_parts, xrs
         if(cert_pem->filename_chain != NULL) {
            CURL_EASY_SETOPT(http->easy_handle, CURLOPT_CAINFO, cert_pem->filename_chain);
         }
-        if(config_in->ocsp_verify) { // inform the server to attach OSCP confirmation in the response
+        if(config_in->ocsp_verify_stapling) { // inform the server to attach OSCP confirmation in the response
            // verify the status of the server cert using the "Certificate Status Request" TLS extension (aka. OCSP stapling).
            CURL_EASY_SETOPT(http->easy_handle, CURLOPT_SSL_VERIFYSTATUS, 1L);
         }

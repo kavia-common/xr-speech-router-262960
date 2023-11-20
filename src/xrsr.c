@@ -2101,14 +2101,15 @@ void xrsr_callback_session_config_in_http(const uuid_t uuid, xrsr_session_config
 
    msg.query_strs[i] = NULL;
 
-   msg.sat_token          = config_in->http.sat_token;
-   msg.user_agent         = config_in->http.user_agent;
-   msg.keyword_begin      = config_in->http.keyword_begin;
-   msg.keyword_duration   = config_in->http.keyword_duration;
-   msg.client_cert        = config_in->http.client_cert;
-   msg.host_verify        = config_in->http.host_verify;
-   msg.ocsp_verify        = config_in->http.ocsp_verify;
-   msg.app_config         = NULL;
+   msg.sat_token            = config_in->http.sat_token;
+   msg.user_agent           = config_in->http.user_agent;
+   msg.keyword_begin        = config_in->http.keyword_begin;
+   msg.keyword_duration     = config_in->http.keyword_duration;
+   msg.client_cert          = config_in->http.client_cert;
+   msg.host_verify          = config_in->http.host_verify;
+   msg.ocsp_verify_stapling = config_in->http.ocsp_verify_stapling;
+   msg.ocsp_verify_ca       = config_in->http.ocsp_verify_ca;
+   msg.app_config           = NULL;
 
    xrsr_queue_msg_push(xrsr_msgq_fd_get(), (const char *)&msg, sizeof(msg));
 }
@@ -2137,14 +2138,15 @@ void xrsr_callback_session_config_in_ws(const uuid_t uuid, xrsr_session_config_i
 
    msg.query_strs[i] = NULL;
 
-   msg.sat_token          = config_in->ws.sat_token;
-   msg.user_agent         = NULL;
-   msg.keyword_begin      = config_in->ws.keyword_begin;
-   msg.keyword_duration   = config_in->ws.keyword_duration;
-   msg.client_cert        = config_in->ws.client_cert;
-   msg.host_verify        = config_in->ws.host_verify;
-   msg.ocsp_verify        = config_in->ws.ocsp_verify;
-   msg.app_config         = config_in->ws.app_config;
+   msg.sat_token            = config_in->ws.sat_token;
+   msg.user_agent           = NULL;
+   msg.keyword_begin        = config_in->ws.keyword_begin;
+   msg.keyword_duration     = config_in->ws.keyword_duration;
+   msg.client_cert          = config_in->ws.client_cert;
+   msg.host_verify          = config_in->ws.host_verify;
+   msg.ocsp_verify_stapling = config_in->ws.ocsp_verify_stapling;
+   msg.ocsp_verify_ca       = config_in->ws.ocsp_verify_ca;
+   msg.app_config           = config_in->ws.app_config;
 
    if(0 != xrsr_queue_msg_push(xrsr_msgq_fd_get(), (const char *)&msg, sizeof(msg))) {
       if(config_in->ws.app_config != NULL) {
@@ -2191,13 +2193,14 @@ void xrsr_msg_session_config_in(const xrsr_thread_params_t *params, xrsr_thread_
                // Copy the session configuration input
                xrsr_session_config_in_http_t *session_config_in_http = &http->session_config_in.http;
 
-               session_config_in_http->sat_token          = config_in->sat_token;
-               session_config_in_http->user_agent         = config_in->user_agent;
-               session_config_in_http->keyword_begin      = config_in->keyword_begin;
-               session_config_in_http->keyword_duration   = config_in->keyword_duration;
-               session_config_in_http->client_cert        = config_in->client_cert;
-               session_config_in_http->host_verify        = config_in->host_verify;
-               session_config_in_http->ocsp_verify        = config_in->ocsp_verify;
+               session_config_in_http->sat_token            = config_in->sat_token;
+               session_config_in_http->user_agent           = config_in->user_agent;
+               session_config_in_http->keyword_begin        = config_in->keyword_begin;
+               session_config_in_http->keyword_duration     = config_in->keyword_duration;
+               session_config_in_http->client_cert          = config_in->client_cert;
+               session_config_in_http->host_verify          = config_in->host_verify;
+               session_config_in_http->ocsp_verify_stapling = config_in->ocsp_verify_stapling;
+               session_config_in_http->ocsp_verify_ca       = config_in->ocsp_verify_ca;
 
                http->audio_src = config_in->src;
 
@@ -2266,13 +2269,14 @@ void xrsr_msg_session_config_in(const xrsr_thread_params_t *params, xrsr_thread_
                // Copy the session configuration input
                xrsr_session_config_in_ws_t *session_config_in_ws = &ws->session_config_in.ws;
 
-               session_config_in_ws->sat_token          = config_in->sat_token;
-               session_config_in_ws->keyword_begin      = config_in->keyword_begin;
-               session_config_in_ws->keyword_duration   = config_in->keyword_duration;
-               session_config_in_ws->app_config         = config_in->app_config;
-               session_config_in_ws->client_cert        = config_in->client_cert;
-               session_config_in_ws->host_verify        = config_in->host_verify;
-               session_config_in_ws->ocsp_verify        = config_in->ocsp_verify;
+               session_config_in_ws->sat_token            = config_in->sat_token;
+               session_config_in_ws->keyword_begin        = config_in->keyword_begin;
+               session_config_in_ws->keyword_duration     = config_in->keyword_duration;
+               session_config_in_ws->app_config           = config_in->app_config;
+               session_config_in_ws->client_cert          = config_in->client_cert;
+               session_config_in_ws->host_verify          = config_in->host_verify;
+               session_config_in_ws->ocsp_verify_stapling = config_in->ocsp_verify_stapling;
+               session_config_in_ws->ocsp_verify_ca       = config_in->ocsp_verify_ca;
 
                dst->keyword_begin    = config_in->keyword_begin;
                dst->keyword_duration = config_in->keyword_duration;

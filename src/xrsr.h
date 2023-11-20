@@ -262,7 +262,8 @@ typedef struct {
    uint32_t            keyword_duration;                          ///< Duration of keyword, in samples
    xrsr_cert_t         client_cert;                               ///< Client certificate to use for the connection
    bool                host_verify;                               ///< Verify hostname matches certificate if not false
-   bool                ocsp_verify;                               ///< Verify certificate is not revoked via OCSP protocol if not false
+   bool                ocsp_verify_stapling;                      ///< Verify certificate is not revoked via OCSP protocol (stapled response) if not false
+   bool                ocsp_verify_ca;                            ///< Verify certificate is not revoked via OCSP protocol (contact CA) if not false
 } xrsr_session_config_in_http_t;
 
 /// @brief XRSR websocket session configuration structure
@@ -274,7 +275,8 @@ typedef struct {
    uint32_t            keyword_duration;                            ///< Duration of keyword, in samples
    xrsr_cert_t         client_cert;                                 ///< Client certificate to use for the connection
    bool                host_verify;                                 ///< Verify hostname matches certificate if not false
-   bool                ocsp_verify;                                 ///< Verify certificate is not revoked via OCSP protocol if not false
+   bool                ocsp_verify_stapling;                        ///< Verify certificate is not revoked via OCSP protocol (stapled response) if not false
+   bool                ocsp_verify_ca;                              ///< Verify certificate is not revoked via OCSP protocol (contact CA) if not false
    bool                cert_expired_allow;                          ///< Allow expired certificates if not false
    bool                cert_revoked_allow;                          ///< Allow revoked certificates if not false
    bool                ocsp_expired_allow;                          ///< Allow expired OCSP responses if not false
