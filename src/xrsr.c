@@ -2052,8 +2052,9 @@ void xrsr_msg_session_begin(const xrsr_thread_params_t *params, xrsr_thread_stat
                   create_stream = false;
                   sdt->audio_pipe_fd_read = pipe_fd_read;
                }
-               
-               bool deferred = (dst->stream_time_min == 0) ? false : !sdt->stream_time_min_rxd;
+
+               bool is_session_by_file = (audio_file_in != NULL);               
+               bool deferred = ((dst->stream_time_min == 0) || is_session_by_file) ? false : !sdt->stream_time_min_rxd;
 
                if(!xrsr_sdt_connect(sdt, &dst->url_parts, session->src, begin->xraudio_format, begin->user_initiated, begin->retry, deferred, NULL, NULL)) {
                   XLOGD_ERROR("sdt connect");
