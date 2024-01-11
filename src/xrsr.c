@@ -33,6 +33,7 @@
 #include <xrsr_private.h>
 #include <xraudio.h>
 #include <xrsr_version.h>
+#include <opus/opus.h>
 
 #if defined(XRSR_KEYWORD_PHRASE_HELLO_SKY)
 #define XRSR_KEYWORD_PHRASE (XRAUDIO_KEYWORD_PHRASE_HELLO_SKY)
@@ -1441,7 +1442,7 @@ bool xrsr_session_request(xrsr_src_t src, xrsr_audio_format_t format, const char
    }
    xraudio_input_format_t xraudio_format;
    xraudio_format.container   = XRAUDIO_CONTAINER_NONE;
-   xraudio_format.encoding    = (format == XRSR_AUDIO_FORMAT_PCM_RAW) ? XRAUDIO_ENCODING_PCM_RAW : XRAUDIO_ENCODING_PCM;
+   xraudio_format.encoding    = (format == XRSR_AUDIO_FORMAT_PCM_RAW) ? XRAUDIO_ENCODING_PCM_RAW : (format == XRSR_AUDIO_FORMAT_OPUS) ? XRAUDIO_ENCODING_OPUS : XRAUDIO_ENCODING_PCM;
    xraudio_format.sample_rate = XRAUDIO_INPUT_DEFAULT_SAMPLE_RATE;
    xraudio_format.sample_size = (format == XRSR_AUDIO_FORMAT_PCM_RAW || format == XRSR_AUDIO_FORMAT_PCM_32_BIT || format == XRSR_AUDIO_FORMAT_PCM_32_BIT_MULTI) ? XRAUDIO_INPUT_MAX_SAMPLE_SIZE : XRAUDIO_INPUT_DEFAULT_SAMPLE_SIZE;
    xraudio_format.channel_qty = (format == XRSR_AUDIO_FORMAT_PCM_RAW || format == XRSR_AUDIO_FORMAT_PCM_32_BIT_MULTI) ? XRAUDIO_INPUT_MAX_CHANNEL_QTY : XRAUDIO_INPUT_DEFAULT_CHANNEL_QTY;
@@ -2945,21 +2946,43 @@ bool xrsr_speech_stream_begin(const uuid_t uuid, xrsr_src_t src, uint32_t dst_in
          } else {
             // verify the audio format
             uint32_t data_length = 0;
-            xraudio_output_format_t format;
-            int32_t offset =  xraudio_container_header_parse_wave(fd, NULL, 0, &format, &data_length);
-            if(offset < 0) {
-               XLOGD_ERROR("failed to parse wave header <%s>", audio_file_in);
-               stream_begin_failure = true;
-            } else if(format.channel_qty != 1 || format.sample_rate != 16000 || format.sample_size != 2 || format.encoding != XRAUDIO_ENCODING_PCM) {
-               XLOGD_ERROR("unsupported wave file format - channel qty <%u> sample rate <%d> sample size <%u> encoding <%d>", format.channel_qty, format.sample_rate, format.sample_size, format.encoding);
-               stream_begin_failure = true;
-            } else if(data_length == 0) {
-               XLOGD_ERROR("zero length audio data <%s>", audio_file_in);
-               stream_begin_failure = true;
-            } else if(lseek(fd, offset, SEEK_SET) != offset) {
-               XLOGD_ERROR("unable to seek wave file <%s> offset <%d>", audio_file_in, offset);
-               stream_begin_failure = true;
+            bool encoding_opus = (native_format.encoding == XRAUDIO_ENCODING_OPUS);
+            OpusDecoder *obj_opus = NULL;
+            if(encoding_opus) {
+               int opus_error = 0;
+               obj_opus = opus_decoder_create(16000, 1, &opus_error);
+               if(obj_opus == NULL || opus_error != OPUS_OK) {
+                  XLOGD_ERROR("unable to create opus object");
+                  stream_begin_failure = true;
+               } else {
+                  struct stat statbuf;
+                  errno = 0;
+                  if(0 != fstat(fd, &statbuf)) {
+                     int errsv = errno;
+                     XLOGD_ERROR("unable to stat file <%s>", strerror(errsv));
+                     stream_begin_failure = true;
+                  } else {
+                     data_length = statbuf.st_size; // the full length of the file
+                  }
+               }
             } else {
+               xraudio_output_format_t format;
+               int32_t offset =  xraudio_container_header_parse_wave(fd, NULL, 0, &format, &data_length);
+               if(offset < 0) {
+                  XLOGD_ERROR("failed to parse wave header <%s>", audio_file_in);
+                  stream_begin_failure = true;
+               } else if(format.channel_qty != 1 || format.sample_rate != 16000 || format.sample_size != 2 || format.encoding != XRAUDIO_ENCODING_PCM) {
+                  XLOGD_ERROR("unsupported wave file format - channel qty <%u> sample rate <%d> sample size <%u> encoding <%d>", format.channel_qty, format.sample_rate, format.sample_size, format.encoding);
+                  stream_begin_failure = true;
+               } else if(data_length == 0) {
+                  XLOGD_ERROR("zero length audio data <%s>", audio_file_in);
+                  stream_begin_failure = true;
+               } else if(lseek(fd, offset, SEEK_SET) != offset) {
+                  XLOGD_ERROR("unable to seek wave file <%s> offset <%d>", audio_file_in, offset);
+                  stream_begin_failure = true;
+               }
+            }
+            if(!stream_begin_failure) {
                // Ensure that the pipes are large enough to hold the entire audio data
                for(uint32_t index = 0; index < XRSR_DST_QTY_MAX; index++) {
                   xrsr_dst_int_t *dst = &g_xrsr.routes[src].dsts[index];
@@ -2976,19 +2999,67 @@ bool xrsr_speech_stream_begin(const uuid_t uuid, xrsr_src_t src, uint32_t dst_in
                if(!stream_begin_failure) { // Read the audio file in chunks and write to the pipe
                   while(data_length) {
                      uint8_t buffer[4096];
+                     size_t chunk_size = 0;
 
-                     size_t chunk_size = (data_length >= sizeof(buffer)) ? sizeof(buffer) : data_length;
+                     if(encoding_opus) { // Process one packet at a time
+                        uint8_t length_bytes[2] = { '\0' };
+                        errno = 0;
+                        int rc = read(fd, &length_bytes[0], 1); // Read opus self-delimiting header first byte
+                        if(rc != 1) {
+                           int errsv = errno;
+                           XLOGD_ERROR("failed to read opus header1 <%s> rxd <%d> <%s>", audio_file_in, rc, strerror(errsv));
+                           stream_begin_failure = true;
+                           break;
+                        }
+                        data_length--;
+                        uint8_t  opus_packet_buf[1275];
+                        uint16_t opus_packet_size = length_bytes[0];
 
-                     errno = 0;
-                     int rc = read(fd, buffer, chunk_size);
-                     if(rc != chunk_size) {
-                        int errsv = errno;
-                        XLOGD_ERROR("failed to read wave data <%s> exp <%u> rxd <%d> <%s>", audio_file_in, chunk_size, rc, strerror(errsv));
-                        stream_begin_failure = true;
-                        break;
+                        if(opus_packet_size >= 252) { // Read second header byte
+                           rc = read(fd, &length_bytes[1], 1); // Read opus self-delimiting header second byte
+                           if(rc != 1) {
+                              int errsv = errno;
+                              XLOGD_ERROR("failed to read opus header2 <%s> rxd <%d> <%s>", audio_file_in, rc, strerror(errsv));
+                              stream_begin_failure = true;
+                              break;
+                           }
+                           opus_packet_size += (length_bytes[1] * 4);
+                           data_length--;
+                        }
+
+                        if(opus_packet_size > 0) {
+                           rc = read(fd, opus_packet_buf, opus_packet_size);
+                           if(rc != opus_packet_size) {
+                              int errsv = errno;
+                              XLOGD_ERROR("failed to read opus data <%s> exp <%d> rxd <%d> <%s>", audio_file_in, opus_packet_size, rc, strerror(errsv));
+                              stream_begin_failure = true;
+                              break;
+                           }
+                           data_length -= opus_packet_size;
+                        }
+                        // Decode opus to pcm
+                        int samples = opus_decode(obj_opus, opus_packet_buf, opus_packet_size, (opus_int16 *)buffer, sizeof(buffer), 0);
+                        if(samples < 0) {
+                           XLOGD_ERROR("failed to decode opus frame <%d>", samples);
+                           stream_begin_failure = true;
+                           break;
+                        }
+                        chunk_size = samples * sizeof(int16_t);
+
+                     } else {
+                        chunk_size = (data_length >= sizeof(buffer)) ? sizeof(buffer) : data_length;
+                        errno = 0;
+                        int rc = read(fd, buffer, chunk_size);
+                        if(rc != chunk_size) {
+                           int errsv = errno;
+                           XLOGD_ERROR("failed to read wave data <%s> exp <%u> rxd <%d> <%s>", audio_file_in, chunk_size, rc, strerror(errsv));
+                           stream_begin_failure = true;
+                           break;
+                        }
+
+                        data_length -= chunk_size;
                      }
 
-                     //
                      for(uint32_t index = 0; index < XRSR_DST_QTY_MAX; index++) {
                         xrsr_dst_int_t *dst = &g_xrsr.routes[src].dsts[index];
 
@@ -3001,12 +3072,10 @@ bool xrsr_speech_stream_begin(const uuid_t uuid, xrsr_src_t src, uint32_t dst_in
                            int errsv = errno;
                            XLOGD_ERROR("failed to write wave data - exp <%u> rxd <%d> <%s>", chunk_size, rc, strerror(errsv));
                            stream_begin_failure = true;
-                           chunk_size = data_length; // to exit the while loop
+                           data_length = 0; // to exit the while loop
                            break;
                         }
                      }
-
-                     data_length -= chunk_size;
                   }
                }
 
@@ -3022,6 +3091,9 @@ bool xrsr_speech_stream_begin(const uuid_t uuid, xrsr_src_t src, uint32_t dst_in
                }
             }
             close(fd);
+            if(obj_opus == NULL) {
+               opus_decoder_destroy(obj_opus);
+            }
          }
       }
 
